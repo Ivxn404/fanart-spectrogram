@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Fan Art Spectrogram Generator</title>
+  <style>
+    body { background: #222; color: #fff; text-align: center; }
+    canvas { margin-top: 20px; border: 2px solid #444; }
+  </style>
+</head>
+<body>
+  <h2>Fan Art Spectrogram Generator</h2>
+  <canvas id="specCanvas" width="800" height="400"></canvas>
+  <script>
+    // Generate random melody data
+    const fs = 8000, duration = 2, samples = fs * duration;
+    const notes = [261.63, 392.00, 440.00, 349.23];
+    let audio = new Float32Array(samples);
+    for (let i = 0; i < notes.length; i++) {
+      let start = Math.floor(i * samples / 4);
+      let end = Math.floor((i + 1) * samples / 4);
+      let freq = notes[i] + (Math.random() - 0.5) * 40; // randomize note
+      for (let j = start; j < end; j++) {
+        audio[j] += 0.5 * Math.sin(2 * Math.PI * freq * j / fs);
+      }
+    }
+    // Add random overlay
+    for (let j = Math.floor(samples/2); j < samples; j++) {
+      audio[j] += 0.2 * Math.sin(2 * Math.PI * (523.25 + Math.random()*50) * j / fs);
+    }
+
+    // Compute spectrogram (simple version)
+    function computeSpectrogram(audio, fs, winSize, hopSize) {
+      let spec = [];
+      for (let start = 0; start + winSize < audio.length; start += hopSize) {
+        let win = audio.slice(start, start + winSize);
+        // FFT
+        let re = win.slice(), im = new Float32Array(winSize);
+        for (let k = 0; k < winSize; k++) {
+          let sumRe = 0, sumIm = 0;
+          for (let n = 0; n < winSize; n++) {
+            let angle = 2 * Math.PI * k * n / winSize;
+            sumRe += win[n] * Math.cos(angle);
+            sumIm -= win[n] * Math.sin(angle);
+          }
+          re[k] = sumRe;
+          im[k] = sumIm;
+        }
+        let mag = re.map((r, i) => Math.sqrt(r*r + im[i]*im[i]));
+        spec.push(mag.slice(0, winSize/2));
+      }
+      return spec;
+    }
+
+    const winSize = 256, hopSize = 128;
+    let spec = computeSpectrogram(audio, fs, winSize, hopSize);
+
+    // Draw spectrogram
+    const canvas = document.getElementById('specCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#222';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let t = 0; t < spec.length; t++) {
+      for (let f = 0; f < spec[t].length; f++) {
+        let val = Math.log10(spec[t][f] + 1e-6);
+        let color = Math.floor(255 * (val + 2) / 6);
+        ctx.fillStyle = `rgb(${color},0,${255-color})`;
+        let x = t * (canvas.width / spec.length);
+        let y = canvas.height - f * (canvas.height / spec[t].length);
+        ctx.fillRect(x, y, canvas.width / spec.length, canvas.height / spec[t].length);
+      }
+    }
+
+    // Draw fan art overlay (simple hero silhouette)
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(400, 280, 30, 0, 2*Math.PI); // head
+    ctx.fill();
+    ctx.fillRect(385, 310, 30, 60); // body
+    ctx.fillStyle = 'rgba(200,0,0,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(400, 370);
+    ctx.lineTo(340, 400);
+    ctx.lineTo(460, 400);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  </script>
+</body>
+</html>
